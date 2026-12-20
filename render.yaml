@@ -1,0 +1,26 @@
+databases:
+  - name: streamer-stats-db
+    databaseName: streamer_stats
+    user: streamer_stats_user
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "16"
+
+services:
+  - type: web
+    name: streamer-stats-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    healthCheckPath: /
+    buildCommand: npm ci
+    startCommand: npm run db:apply && npm start
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: streamer-stats-db
+          property: connectionString
+      - key: RATE_LIMIT_MAX
+        value: 100
+      - key: RATE_LIMIT_WINDOW_MS
+        value: 60000
