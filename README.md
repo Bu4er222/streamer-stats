@@ -69,6 +69,9 @@ API: `http://localhost:4000/api/v1`
 Документация Swagger UI: `http://localhost:4000/api-docs`
 OpenAPI JSON: `http://localhost:4000/api-docs.json`
 
+Публичное развёртывание на Render: `https://streamer-stats-api.onrender.com`
+Swagger UI: `https://streamer-stats-api.onrender.com/api-docs`
+
 ## Запуск в Docker
 
 ```bash
