@@ -1,0 +1,1317 @@
+openapi: 3.0.3
+info:
+  title: Streamer Stats API
+  description: >
+    API информационной системы «Статистика популярных русскоязычных стримеров YouTube».
+    Аутентификация упрощена: после входа клиент передаёт заголовок X-User-Id с идентификатором
+    учётной записи, у которой включён флаг is_logged_in. Ответ содержит поле data, ошибка — поле error.
+  version: 1.0.0
+servers:
+  - url: /api/v1
+    description: Текущий хост (локально и на развёрнутом сервере)
+tags:
+  - name: Auth
+    description: Аутентификация и учётная запись
+  - name: Streamers
+    description: Стримеры
+  - name: Videos
+    description: Видео и трансляции
+  - name: Statistics
+    description: Статистические записи
+  - name: Operators
+    description: Учётные записи операторов
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Регистрация пользователя
+      description: Создаёт учётную запись с ролью USER и неподтверждённым email. Доступно только Гостю.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, fullName]
+              properties:
+                email:
+                  type: string
+                  maxLength: 320
+                  example: new.user@example.com
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+                  example: User12345
+                fullName:
+                  type: string
+                  maxLength: 200
+                  example: Новиков Павел Андреевич
+      responses:
+        '201':
+          description: Учётная запись создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '403':
+          $ref: '#/components/responses/AlreadyAuthenticated'
+        '409':
+          $ref: '#/components/responses/EmailExists'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/confirm-email:
+    post:
+      tags: [Auth]
+      summary: Подтверждение email
+      description: Повторная отправка того же email переводит email_confirmed в true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  example: new.user@example.com
+      responses:
+        '200':
+          description: Email подтверждён
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      emailConfirmed:
+                        type: boolean
+                        example: true
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '403':
+          $ref: '#/components/responses/AlreadyAuthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          description: Email уже подтверждён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Вход в систему
+      description: Проверяет email и пароль, включает is_logged_in и возвращает данные учётной записи.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  example: admin@example.com
+                password:
+                  type: string
+                  example: Vania228
+      responses:
+        '200':
+          description: Вход выполнен
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      email:
+                        type: string
+                      fullName:
+                        type: string
+                      role:
+                        type: string
+                        enum: [USER, OPERATOR, ADMIN]
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/InvalidCredentials'
+        '403':
+          description: Email не подтверждён, учётная запись заблокирована или уже выполнен вход
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/password-reset:
+    post:
+      tags: [Auth]
+      summary: Восстановление пароля
+      description: Меняет пароль подтверждённой учётной записи и снимает флаг входа.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, newPassword]
+              properties:
+                email:
+                  type: string
+                newPassword:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+      responses:
+        '200':
+          description: Пароль изменён
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      passwordChanged:
+                        type: boolean
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '403':
+          description: Email не подтверждён или уже выполнен вход
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Выход из учётной записи
+      security:
+        - XUserId: []
+      responses:
+        '200':
+          description: Выход выполнен
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      loggedOut:
+                        type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /account:
+    get:
+      tags: [Auth]
+      summary: Данные своей учётной записи
+      security:
+        - XUserId: []
+      responses:
+        '200':
+          description: Профиль учётной записи
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /streamers:
+    get:
+      tags: [Streamers]
+      summary: Список стримеров
+      description: Доступно всем, включая Гостя.
+      responses:
+        '200':
+          description: Список стримеров
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Streamer'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags: [Streamers]
+      summary: Создание стримера
+      description: Доступно только роли ADMIN.
+      security:
+        - XUserId: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StreamerCreate'
+      responses:
+        '201':
+          description: Стример создан
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Streamer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Стример с таким никнеймом уже существует
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /streamers/{id}:
+    get:
+      tags: [Streamers]
+      summary: Один стример
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Данные стримера
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Streamer'
+        '404':
+          $ref: '#/components/responses/StreamerNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    patch:
+      tags: [Streamers]
+      summary: Редактирование стримера и его статуса
+      security:
+        - XUserId: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StreamerUpdate'
+      responses:
+        '200':
+          description: Стример обновлён
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Streamer'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/StreamerNotFound'
+        '409':
+          description: Никнейм уже занят
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      tags: [Streamers]
+      summary: Удаление стримера
+      security:
+        - XUserId: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Стример удалён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/StreamerNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /videos:
+    get:
+      tags: [Videos]
+      summary: Список видео и трансляций
+      description: Доступно ролям USER, OPERATOR, ADMIN. Гостю недоступно.
+      security:
+        - XUserId: []
+      parameters:
+        - name: streamerId
+          in: query
+          schema:
+            type: string
+            format: uuid
+          description: Фильтр по стримеру
+      responses:
+        '200':
+          description: Список видео
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Video'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags: [Videos]
+      summary: Создание видео или трансляции
+      description: Доступно ролям OPERATOR и ADMIN.
+      security:
+        - XUserId: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideoCreate'
+      responses:
+        '201':
+          description: Видео создано
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Video'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/StreamerNotFound'
+        '409':
+          description: Видео с таким youtubeVideoId уже существует
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /videos/{id}:
+    get:
+      tags: [Videos]
+      summary: Одно видео или трансляция
+      security:
+        - XUserId: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Данные видео
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Video'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/VideoNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    patch:
+      tags: [Videos]
+      summary: Редактирование видео и его статуса
+      security:
+        - XUserId: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideoUpdate'
+      responses:
+        '200':
+          description: Видео обновлено
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Video'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/VideoNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      tags: [Videos]
+      summary: Удаление видео или трансляции
+      security:
+        - XUserId: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Видео удалено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/VideoNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /statistics:
+    get:
+      tags: [Statistics]
+      summary: Список статистических записей
+      description: Доступно ролям OPERATOR и ADMIN.
+      security:
+        - XUserId: []
+      parameters:
+        - name: videoId
+          in: query
+          schema:
+            type: string
+            format: uuid
+          description: Фильтр по видео
+      responses:
+        '200':
+          description: Список записей статистики
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Statistics'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags: [Statistics]
+      summary: Создание статистической записи
+      description: После записи показатели стримера пересчитываются автоматически.
+      security:
+        - XUserId: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatisticsCreate'
+      responses:
+        '201':
+          description: Запись создана
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Statistics'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/VideoNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /statistics/{id}:
+    get:
+      tags: [Statistics]
+      summary: Одна статистическая запись
+      security:
+        - XUserId: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Запись статистики
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Statistics'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/StatisticsNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    patch:
+      tags: [Statistics]
+      summary: Редактирование статистической записи
+      security:
+        - XUserId: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatisticsUpdate'
+      responses:
+        '200':
+          description: Запись обновлена
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Statistics'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/StatisticsNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      tags: [Statistics]
+      summary: Удаление статистической записи
+      security:
+        - XUserId: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Запись удалена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/StatisticsNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /operators:
+    get:
+      tags: [Operators]
+      summary: Список операторов
+      description: Доступно только ADMIN.
+      security:
+        - XUserId: []
+      responses:
+        '200':
+          description: Список операторов
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Operator'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags: [Operators]
+      summary: Создание оператора
+      security:
+        - XUserId: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, email, password]
+              properties:
+                fullName:
+                  type: string
+                  maxLength: 200
+                email:
+                  type: string
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+      responses:
+        '201':
+          description: Оператор создан
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Operator'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/EmailExists'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /operators/{id}:
+    get:
+      tags: [Operators]
+      summary: Один оператор
+      security:
+        - XUserId: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Данные оператора
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Operator'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/OperatorNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    patch:
+      tags: [Operators]
+      summary: Редактирование оператора
+      security:
+        - XUserId: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName:
+                  type: string
+                  maxLength: 200
+                email:
+                  type: string
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+      responses:
+        '200':
+          description: Оператор обновлён
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Operator'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/OperatorNotFound'
+        '409':
+          $ref: '#/components/responses/EmailExists'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /operators/{id}/block:
+    post:
+      tags: [Operators]
+      summary: Блокировка или разблокировка оператора
+      security:
+        - XUserId: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [blocked]
+              properties:
+                blocked:
+                  type: boolean
+                  example: true
+      responses:
+        '200':
+          description: Признак блокировки изменён
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      isBlocked:
+                        type: boolean
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/OperatorNotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+components:
+  securitySchemes:
+    XUserId:
+      type: apiKey
+      in: header
+      name: X-User-Id
+      description: UUID учётной записи с признаком is_logged_in = true
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
+    Account:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        fullName:
+          type: string
+        role:
+          type: string
+          enum: [USER, OPERATOR, ADMIN]
+        emailConfirmed:
+          type: boolean
+    Streamer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        nickname:
+          type: string
+        description:
+          type: string
+          nullable: true
+        categoryCode:
+          type: string
+        category:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE, BLOCKED]
+        statusTitle:
+          type: string
+        subscribersCount:
+          type: integer
+        averageOnline:
+          type: integer
+          nullable: true
+        rating:
+          type: number
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        lastStreamAt:
+          type: string
+          format: date-time
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+    StreamerCreate:
+      type: object
+      required: [nickname, category, status]
+      properties:
+        nickname:
+          type: string
+          maxLength: 100
+          example: NewStreamer
+        description:
+          type: string
+          maxLength: 500
+        category:
+          type: string
+          description: Код категории или её название (gaming/chatting/reviews)
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE, BLOCKED]
+        subscribersCount:
+          type: integer
+          minimum: 0
+          default: 0
+    StreamerUpdate:
+      type: object
+      properties:
+        nickname:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+          nullable: true
+        category:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE, BLOCKED]
+        subscribersCount:
+          type: integer
+          minimum: 0
+    Video:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        streamerId:
+          type: string
+          format: uuid
+        streamerNickname:
+          type: string
+        youtubeVideoId:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        type:
+          type: string
+          enum: [VIDEO, STREAM]
+        status:
+          type: string
+          enum: [PUBLISHED, DRAFT, ARCHIVED]
+        durationSeconds:
+          type: integer
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    VideoCreate:
+      type: object
+      required: [title, streamerId]
+      properties:
+        title:
+          type: string
+          maxLength: 300
+          example: Новый стрим
+        description:
+          type: string
+          maxLength: 1000
+        streamerId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [VIDEO, STREAM]
+          default: VIDEO
+        status:
+          type: string
+          enum: [PUBLISHED, DRAFT, ARCHIVED]
+          default: DRAFT
+        durationSeconds:
+          type: integer
+          minimum: 0
+          default: 0
+        publishedAt:
+          type: string
+          format: date-time
+        youtubeVideoId:
+          type: string
+          maxLength: 32
+    VideoUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 300
+        description:
+          type: string
+          maxLength: 1000
+          nullable: true
+        type:
+          type: string
+          enum: [VIDEO, STREAM]
+        status:
+          type: string
+          enum: [PUBLISHED, DRAFT, ARCHIVED]
+        durationSeconds:
+          type: integer
+          minimum: 0
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+    Statistics:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        videoId:
+          type: string
+          format: uuid
+        videoTitle:
+          type: string
+        views:
+          type: integer
+        likes:
+          type: integer
+        comments:
+          type: integer
+        subscribersCount:
+          type: integer
+          nullable: true
+        averageOnline:
+          type: integer
+          nullable: true
+        recordedAt:
+          type: string
+          format: date-time
+    StatisticsCreate:
+      type: object
+      required: [videoId]
+      properties:
+        videoId:
+          type: string
+          format: uuid
+        views:
+          type: integer
+          minimum: 0
+          default: 0
+        likes:
+          type: integer
+          minimum: 0
+          default: 0
+        comments:
+          type: integer
+          minimum: 0
+          default: 0
+        subscribersCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        averageOnline:
+          type: integer
+          minimum: 0
+          nullable: true
+        recordedAt:
+          type: string
+          format: date-time
+    StatisticsUpdate:
+      type: object
+      properties:
+        views:
+          type: integer
+          minimum: 0
+        likes:
+          type: integer
+          minimum: 0
+        comments:
+          type: integer
+          minimum: 0
+        subscribersCount:
+          type: integer
+          minimum: 0
+          nullable: true
+        averageOnline:
+          type: integer
+          minimum: 0
+          nullable: true
+        recordedAt:
+          type: string
+          format: date-time
+    Operator:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [OPERATOR]
+        isBlocked:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    RegisterResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            accountId:
+              type: string
+              format: uuid
+            email:
+              type: string
+            emailConfirmed:
+              type: boolean
+    DeletedResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            deleted:
+              type: boolean
+    NotFoundError:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: NOT_FOUND
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+    RateLimitError:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: TOO_MANY_REQUESTS
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+  responses:
+    ValidationError:
+      description: Ошибка валидации входных данных (400)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Нет заголовка X-User-Id или вход не выполнен (401)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Роль не имеет прав на выполнение операции (403 FORBIDDEN)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AlreadyAuthenticated:
+      description: Учётная запись уже выполнила вход (403 ALREADY_AUTHENTICATED)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InvalidCredentials:
+      description: Неверный email или пароль (401 INVALID_CREDENTIALS)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    AccountNotFound:
+      description: Учётная запись не найдена (404 ACCOUNT_NOT_FOUND)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    StreamerNotFound:
+      description: Стример не найден (404 STREAMER_NOT_FOUND)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    VideoNotFound:
+      description: Видео не найдено (404 VIDEO_NOT_FOUND)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    StatisticsNotFound:
+      description: Запись статистики не найдена (404 STATISTICS_NOT_FOUND)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    OperatorNotFound:
+      description: Оператор не найден (404 OPERATOR_NOT_FOUND)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    EmailExists:
+      description: Email уже занят (409 EMAIL_ALREADY_EXISTS)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: Превышен лимит частоты запросов (429 TOO_MANY_REQUESTS)
+      headers:
+        Retry-After:
+          description: Через сколько секунд можно повторить запрос
+          schema:
+            type: integer
+        X-RateLimit-Limit:
+          schema:
+            type: integer
+        X-RateLimit-Remaining:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

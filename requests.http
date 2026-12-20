@@ -1,0 +1,66 @@
+### Переменные для REST Client (VS Code)
+@base = http://localhost:4000/api/v1
+
+### 1. Регистрация
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "new.user@example.com",
+  "password": "User12345",
+  "fullName": "Новиков Павел Андреевич"
+}
+
+### 2. Подтверждение email
+POST {{base}}/auth/confirm-email
+Content-Type: application/json
+
+{
+  "email": "new.user@example.com"
+}
+
+### 3. Вход администратором
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.com",
+  "password": "Vania228"
+}
+
+### 4. Список стримеров (гость)
+GET {{base}}/streamers
+
+### 5. Список стримеров (авторизованный пользователь)
+GET {{base}}/streamers
+X-User-Id: 40000000-0000-4000-8000-000000000001
+
+### 6. Создание стримера (администратор)
+POST {{base}}/streamers
+Content-Type: application/json
+X-User-Id: 40000000-0000-4000-8000-000000000001
+
+{
+  "nickname": "NewStreamer",
+  "description": "Новый стример",
+  "category": "gaming",
+  "status": "ACTIVE",
+  "subscribersCount": 1000
+}
+
+### 7. Создание статистики (оператор)
+POST {{base}}/statistics
+Content-Type: application/json
+X-User-Id: 40000000-0000-4000-8000-000000000002
+
+{
+  "videoId": "20000000-0000-4000-8000-000000000001",
+  "views": 50000,
+  "likes": 2500,
+  "comments": 300,
+  "subscribersCount": 900000,
+  "averageOnline": 15000
+}
+
+### 8. Проверка пересчитанных показателей стримера
+GET {{base}}/streamers/10000000-0000-4000-8000-000000000001
